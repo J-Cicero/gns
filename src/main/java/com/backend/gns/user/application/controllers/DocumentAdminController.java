@@ -21,7 +21,7 @@ public class DocumentAdminController {
     private final DocumentEtudiantService documentEtudiantService;
 
     @GetMapping("/{studentTrackingId}/documents")
-    @PreAuthorize("hasRole('ADMIN_GNS')")
+    @PreAuthorize("hasRole('ADMIN_BANQUE') or hasRole('ADMIN_GNS')")
     public ResponseEntity<List<DocumentEtudiantResponse>> getDocumentsByStudent(@PathVariable UUID studentTrackingId) {
         return ResponseEntity.ok(documentEtudiantService.getDocumentsByStudent(studentTrackingId));
     }
