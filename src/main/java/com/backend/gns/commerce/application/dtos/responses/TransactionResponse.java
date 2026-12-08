@@ -24,5 +24,6 @@ public record TransactionResponse(
     Boolean retrievedByBoutique,
     Boolean deductedFromStudentBourse,
     TransactionStatut status,
-    LocalDateTime createdAt
+    LocalDateTime createdAt,
+    UUID liquidationTrackingId
 ) {}

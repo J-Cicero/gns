@@ -14,5 +14,7 @@ public record LiquidationResponse(
     BigDecimal amountToLiquidate,
     LocalDateTime createdAt,
     LocalDateTime validatedAt,
-    LiquidationStatut status
+    LiquidationStatut status,
+    UUID bankTrackingId,
+    String bankName
 ) {}

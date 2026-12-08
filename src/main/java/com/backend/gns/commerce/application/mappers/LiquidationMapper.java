@@ -47,6 +47,8 @@ public class LiquidationMapper {
         UUID boutiqueTrackingId = null;
         String merchantName = "Inconnu";
         String accountNumber = "Non renseigné";
+        UUID bankTrackingId = null;
+        String bankName = null;
 
         if (entity.getBoutique() != null) {
             boutiqueName = entity.getBoutique().getName();
@@ -54,9 +56,17 @@ public class LiquidationMapper {
             if (entity.getBoutique().getMerchant() != null) {
                 merchantName = (entity.getBoutique().getMerchant().getFirstName() + " " + entity.getBoutique().getMerchant().getLastName()).trim();
                 if (compteBancaireRepository != null && entity.getBoutique().getMerchant().getTrackingId() != null) {
-                    accountNumber = compteBancaireRepository.findByProprietaireTrackingId(entity.getBoutique().getMerchant().getTrackingId())
-                            .map(cb -> cb.getAccountNumber())
-                            .orElse("Non renseigné");
+                    var compteOpt = compteBancaireRepository.findByProprietaireTrackingId(entity.getBoutique().getMerchant().getTrackingId());
+                    if (compteOpt.isPresent()) {
+                        var cb = compteOpt.get();
+                        if (cb.getAccountNumber() != null) {
+                            accountNumber = cb.getAccountNumber();
+                        }
+                        if (cb.getBank() != null) {
+                            bankTrackingId = cb.getBank().getTrackingId();
+                            bankName = cb.getBank().getName();
+                        }
+                    }
                 }
             }
         }
@@ -70,7 +80,9 @@ public class LiquidationMapper {
             entity.getAmountToLiquidate(),
             entity.getCreatedAt(),
             entity.getValidatedAt(),
-            entity.getStatus()
+            entity.getStatus(),
+            bankTrackingId,
+            bankName
         );
     }
 }

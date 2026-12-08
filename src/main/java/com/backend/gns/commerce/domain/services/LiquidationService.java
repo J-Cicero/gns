@@ -13,5 +13,6 @@ public interface LiquidationService {
     LiquidationResponse validerLiquidation(UUID trackingId, String referenceVirement);
     java.math.BigDecimal getPendingTotal();
     List<LiquidationResponse> findAll();
+    List<LiquidationResponse> findAll(UUID bankOperatorTrackingId);
     List<LiquidationResponse> findByScolariteYear(UUID scolariteYearTrackingId);
 }

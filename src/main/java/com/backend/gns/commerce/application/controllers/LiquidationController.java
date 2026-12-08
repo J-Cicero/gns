@@ -6,6 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -17,7 +18,13 @@ public class LiquidationController {
 
     @PostMapping
     public ResponseEntity<?> create(@RequestBody LiquidationRequest request) {
-        return ResponseEntity.ok(liquidationService.create(request));
+        try {
+            return ResponseEntity.ok(liquidationService.create(request));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "LIQUIDATION_FAILED",
+                    "message", e.getMessage() != null ? e.getMessage() : "Erreur lors de la création de la liquidation"));
+        }
     }
 
     @GetMapping("/{trackingId}")
@@ -38,8 +45,8 @@ public class LiquidationController {
     }
 
     @GetMapping("/all")
-    public ResponseEntity<?> findAll() {
-        return ResponseEntity.ok(liquidationService.findAll());
+    public ResponseEntity<?> findAll(@RequestParam(required = false) UUID bankOperatorTrackingId) {
+        return ResponseEntity.ok(liquidationService.findAll(bankOperatorTrackingId));
     }
 
     @GetMapping("/by-year/{scolariteYearTrackingId}")
@@ -51,6 +58,12 @@ public class LiquidationController {
     public ResponseEntity<?> validerLiquidation(
             @PathVariable UUID trackingId, 
             @RequestParam String referenceVirement) {
-        return ResponseEntity.ok(liquidationService.validerLiquidation(trackingId, referenceVirement));
+        try {
+            return ResponseEntity.ok(liquidationService.validerLiquidation(trackingId, referenceVirement));
+        } catch (RuntimeException e) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "error", "LIQUIDATION_VALIDATION_FAILED",
+                    "message", e.getMessage() != null ? e.getMessage() : "Erreur lors de la validation"));
+        }
     }
 }

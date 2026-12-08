@@ -79,6 +79,7 @@ public class TransactionMapper {
                 entity.getRetrievedByBoutique(),
                 entity.getDeductedFromStudentBourse(),
                 entity.getStatus(),
-                entity.getCreatedAt());
+                entity.getCreatedAt(),
+                entity.getLiquidation() != null ? entity.getLiquidation().getTrackingId() : null);
     }
 }

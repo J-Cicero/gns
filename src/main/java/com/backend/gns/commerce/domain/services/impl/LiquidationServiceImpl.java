@@ -17,11 +17,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.backend.gns.student.domain.models.ScolariteYear;
 import com.backend.gns.student.infrastructure.repositories.ScolariteYearRepository;
+import com.backend.gns.user.domain.models.AdminBanque;
+import com.backend.gns.user.infrastructure.repositories.UserRepository;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import com.backend.gns.core.notification.domain.services.NotificationService;
@@ -36,6 +41,7 @@ public class LiquidationServiceImpl implements LiquidationService {
     private final TransactionRepository transactionRepository;
     private final ScolariteYearRepository scolariteYearRepository;
     private final NotificationService notificationService;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional
@@ -59,13 +65,42 @@ public class LiquidationServiceImpl implements LiquidationService {
             throw new RuntimeException("Aucune transaction en attente de liquidation pour cette boutique.");
         }
 
-        BigDecimal sumAvailable = pendingTransactions.stream()
-                .map(Transaction::getAmountCredited) // La boutique reçoit l'AmountCredited
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        final List<Transaction> transactionsToLiquidate;
+        final BigDecimal finalAmount;
 
-        if (sumAvailable.compareTo(request.amountToLiquidate()) < 0) {
-            throw new RuntimeException("Le montant à liquider demandé (" + request.amountToLiquidate()
-                    + ") dépasse le solde disponible (" + sumAvailable + ").");
+        if (request.transactionTrackingIds() != null && !request.transactionTrackingIds().isEmpty()) {
+            Set<UUID> requestedIds = new HashSet<>(request.transactionTrackingIds());
+            transactionsToLiquidate = pendingTransactions.stream()
+                    .filter(t -> requestedIds.contains(t.getTrackingId()))
+                    .toList();
+
+            if (transactionsToLiquidate.size() != requestedIds.size()) {
+                throw new RuntimeException("Certaines transactions sélectionnées ne sont plus disponibles pour liquidation.");
+            }
+
+            finalAmount = transactionsToLiquidate.stream()
+                    .map(t -> t.getAmountCredited() != null ? t.getAmountCredited() : t.getAmount())
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (finalAmount.compareTo(BigDecimal.ZERO) <= 0) {
+                throw new RuntimeException("Le montant à liquider doit être supérieur à zéro.");
+            }
+        } else {
+            if (request.amountToLiquidate() == null) {
+                throw new RuntimeException("Le montant à liquider est requis.");
+            }
+
+            BigDecimal sumAvailable = pendingTransactions.stream()
+                    .map(Transaction::getAmountCredited)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            if (sumAvailable.compareTo(request.amountToLiquidate()) < 0) {
+                throw new RuntimeException("Le montant à liquider demandé (" + request.amountToLiquidate()
+                        + ") dépasse le solde disponible (" + sumAvailable + ").");
+            }
+
+            transactionsToLiquidate = pendingTransactions;
+            finalAmount = request.amountToLiquidate();
         }
 
         ScolariteYear activeYear = scolariteYearRepository.findByIsOpenTrue()
@@ -74,7 +109,7 @@ public class LiquidationServiceImpl implements LiquidationService {
         Liquidation liquidation = Liquidation.builder()
                 .trackingId(UUID.randomUUID())
                 .boutique(boutique)
-                .amountToLiquidate(request.amountToLiquidate()) // On garde le montant demandé par le marchand
+                .amountToLiquidate(finalAmount)
                 .createdAt(LocalDateTime.now())
                 .status(LiquidationStatut.EN_ATTENTE)
                 .scolariteYear(activeYear)
@@ -82,10 +117,10 @@ public class LiquidationServiceImpl implements LiquidationService {
 
         Liquidation savedLiquidation = liquidationRepository.save(liquidation);
 
-        for (Transaction t : pendingTransactions) {
+        for (Transaction t : transactionsToLiquidate) {
             t.setLiquidation(savedLiquidation);
         }
-        transactionRepository.saveAll(pendingTransactions);
+        transactionRepository.saveAll(transactionsToLiquidate);
 
         notificationService.createNotification(
             "Nouvelle Liquidation Marchand",
@@ -105,6 +140,7 @@ public class LiquidationServiceImpl implements LiquidationService {
     @Override
     public List<LiquidationResponse> findByBoutiqueId(UUID boutiqueId) {
         return liquidationRepository.findByBoutiqueTrackingId(boutiqueId).stream()
+                .sorted(Comparator.comparing(Liquidation::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(liquidationMapper::toResponse)
                 .toList();
     }
@@ -205,8 +241,24 @@ public class LiquidationServiceImpl implements LiquidationService {
 
     @Override
     public List<LiquidationResponse> findAll() {
+        return findAll(null);
+    }
+
+    @Override
+    public List<LiquidationResponse> findAll(UUID bankOperatorTrackingId) {
+        UUID operatorBankTrackingId = null;
+        if (bankOperatorTrackingId != null) {
+            var userOpt = userRepository.findByTrackingId(bankOperatorTrackingId);
+            if (userOpt.isPresent() && userOpt.get() instanceof AdminBanque admin && admin.getBanque() != null) {
+                operatorBankTrackingId = admin.getBanque().getTrackingId();
+            }
+        }
+
+        final UUID bankFilter = operatorBankTrackingId;
         return liquidationRepository.findAll().stream()
+                .sorted(Comparator.comparing(Liquidation::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(liquidationMapper::toResponse)
+                .filter(resp -> bankFilter == null || resp.bankTrackingId() == null || bankFilter.equals(resp.bankTrackingId()))
                 .toList();
     }
 
