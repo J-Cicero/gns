@@ -1,6 +1,7 @@
 package com.backend.gns.core.security.config;
 
 import com.backend.gns.core.security.jwt.filters.JwtAuthorizationToken;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -18,12 +19,16 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
   private final JwtAuthorizationToken authenticationFilter;
+
+  @Value("${app.cors.allowed-origins:*}")
+  private String allowedOrigins;
 
   public SecurityConfig(JwtAuthorizationToken authenticationFilter) {
     this.authenticationFilter = authenticationFilter;
@@ -59,7 +64,15 @@ public class SecurityConfig {
   @Bean
   public CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration configuration = new CorsConfiguration();
-    configuration.setAllowedOriginPatterns(Collections.singletonList("*"));
+    List<String> origins = Arrays.stream(allowedOrigins.split(","))
+        .map(String::trim)
+        .filter(s -> !s.isEmpty())
+        .toList();
+    if (origins.isEmpty() || origins.contains("*")) {
+      configuration.setAllowedOriginPatterns(Collections.singletonList("*"));
+    } else {
+      configuration.setAllowedOrigins(origins);
+    }
     configuration.setAllowedMethods(
         Arrays.asList("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
     configuration.setAllowedHeaders(Collections.singletonList("*"));

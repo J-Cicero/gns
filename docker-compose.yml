@@ -1,0 +1,59 @@
+name: gns
+
+services:
+  gns-db:
+    image: postgres:16-alpine
+    container_name: gns-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-gns_db}
+      POSTGRES_USER: ${PGUSER:-gns_user}
+      POSTGRES_PASSWORD: ${PGPASSWORD:?PGPASSWORD must be set in .env}
+    volumes:
+      - gns_pgdata:/var/lib/postgresql/data
+    networks:
+      - gns-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-gns_user} -d ${PGDATABASE:-gns_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  gns-backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: gns-backend:latest
+    container_name: gns-backend
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      PGHOST: ${PGHOST:-gns-db}
+      PGPORT: ${PGPORT:-5432}
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      PORT: ${PORT:-8080}
+    ports:
+      - "127.0.0.1:${GNS_HOST_PORT:-18080}:8080"
+    depends_on:
+      gns-db:
+        condition: service_healthy
+    networks:
+      - gns-network
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/public/system-status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+networks:
+  gns-network:
+    name: gns-network
+    driver: bridge
+
+volumes:
+  gns_pgdata:
+    name: gns_pgdata

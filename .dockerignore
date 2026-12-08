@@ -1,0 +1,42 @@
+# Version control & CI
+.git
+.github
+.gitignore
+.gitattributes
+
+# Build outputs
+target/
+*.jar
+*.war
+*.ear
+
+# Environment & secrets (NEVER include in Docker context)
+.env
+.env.*
+!.env.example
+
+# Logs & temporary files
+*.log
+current_logs.txt
+err.txt
+*.tmp
+
+# IDE & OS files
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+.DS_Store
+Thumbs.db
+
+# Documentation & deployment scripts not needed for Maven build
+docs/
+DEPLOYMENT.md
+deploy.sh
+docker-compose.yml
+backend_data_model_documentation.md
+user_use_cases_documentation.md
+AGENTS.md
+.agents/
