@@ -53,6 +53,8 @@ Le fichier `/opt/apps/gns/.env` est créé uniquement sur le VPS à partir de `.
 | `FRONTEND_URL` | Origines CORS Vercel (séparées par virgules) | Oui | `https://studcash-front.vercel.app,https://gns-mobile.vercel.app,https://gns-mobile-merchant-nfnw.vercel.app` |
 | `JWT_SECRET` | Secret HMAC-SHA256 JWT (>= 32 caractères) | **Oui** | *(secret `openssl rand -base64 48`)* |
 | `JWT_EXPIRATION_MS` | Expiration JWT (ms) | Non | `86400000` |
+| `GNS_ADMIN_EMAIL` | Email du premier admin GNS (créé si aucun `ADMIN_GNS` n'existe) | Oui (1er démarrage) | *(email admin)* |
+| `GNS_ADMIN_PASSWORD` | Mot de passe du premier admin GNS | Oui (1er démarrage) | *(secret)* |
 | `MAIL_HOST` | Hôte SMTP | Non | `smtp.gmail.com` |
 | `MAIL_PORT` | Port SMTP | Non | `587` |
 | `MAIL_USERNAME` | Compte SMTP | Oui (emails) | *(email)* |
@@ -63,7 +65,7 @@ Le fichier `/opt/apps/gns/.env` est créé uniquement sur le VPS à partir de `.
 | `CLOUDINARY_API_KEY` | Clé API Cloudinary | Oui (uploads) | *(clé)* |
 | `CLOUDINARY_API_SECRET` | Secret API Cloudinary | Oui (uploads) | *(secret)* |
 
-> **Note sur les migrations** : GNS n'utilise actuellement ni Flyway ni Liquibase. Le schéma est géré par Hibernate (`spring.jpa.hibernate.ddl-auto=update`) et les paramètres initiaux par `ParametresDataInitializer`.
+> **Note sur les migrations** : GNS n'utilise actuellement ni Flyway ni Liquibase. Le schéma est géré par Hibernate (`spring.jpa.hibernate.ddl-auto=update`), les paramètres initiaux par `ParametresDataInitializer` et le premier compte `ADMIN_GNS` par `AdminDataInitializer` (via `GNS_ADMIN_EMAIL` / `GNS_ADMIN_PASSWORD`).
 
 ---
 

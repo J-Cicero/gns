@@ -1,5 +1,6 @@
 package com.backend.gns.user.infrastructure.repositories;
 
+import com.backend.gns.user.domain.enums.UserRole;
 import com.backend.gns.user.domain.models.User;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +11,8 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserRepository extends JpaRepository<User, Long> {
+
+  boolean existsByRole(UserRole role);
 
   @Query("SELECT u FROM User u WHERE u.email = :email")
   Optional<User> findByEmail(@Param("email") String email);
