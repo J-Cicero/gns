@@ -2,11 +2,14 @@ package com.backend.gns.commerce.application.controllers;
 
 import com.backend.gns.commerce.application.dtos.requests.TransactionRequest;
 import com.backend.gns.commerce.domain.services.TransactionService;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -18,7 +21,15 @@ public class TransactionController {
 
     @PostMapping
     public ResponseEntity<?> createPayment(@RequestBody TransactionRequest request) {
-        return ResponseEntity.ok(transactionService.createPayment(request));
+        try {
+            return ResponseEntity.ok(transactionService.createPayment(request));
+        } catch (EntityNotFoundException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body(Map.of("error", "NOT_FOUND", "message", e.getMessage() != null ? e.getMessage() : "Ressource introuvable"));
+        } catch (RuntimeException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .body(Map.of("error", "PAYMENT_FAILED", "message", e.getMessage() != null ? e.getMessage() : "Paiement refusé"));
+        }
     }
 
     @GetMapping("/stats/global")
