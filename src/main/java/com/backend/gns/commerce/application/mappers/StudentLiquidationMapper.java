@@ -21,14 +21,24 @@ public class StudentLiquidationMapper {
         String studentNumber = null;
         String accountNumber = "Non renseigné";
         java.util.UUID studentTrackingId = null;
+        java.util.UUID bankTrackingId = null;
+        String bankName = null;
         if (entity.getStudent() != null) {
             studentName = (entity.getStudent().getFirstName() + " " + entity.getStudent().getLastName()).trim();
             studentNumber = entity.getStudent().getStudenNumber();
             studentTrackingId = entity.getStudent().getTrackingId();
             if (compteBancaireRepository != null && studentTrackingId != null) {
-                accountNumber = compteBancaireRepository.findByProprietaireTrackingId(studentTrackingId)
-                        .map(cb -> cb.getAccountNumber())
-                        .orElse("Non renseigné");
+                var compteOpt = compteBancaireRepository.findByProprietaireTrackingId(studentTrackingId);
+                if (compteOpt.isPresent()) {
+                    var cb = compteOpt.get();
+                    if (cb.getAccountNumber() != null) {
+                        accountNumber = cb.getAccountNumber();
+                    }
+                    if (cb.getBank() != null) {
+                        bankTrackingId = cb.getBank().getTrackingId();
+                        bankName = cb.getBank().getName();
+                    }
+                }
             }
         }
 
@@ -43,7 +53,9 @@ public class StudentLiquidationMapper {
             entity.getReliquatAmount(),
             entity.getCreatedAt(),
             entity.getValidatedAt(),
-            entity.getStatus()
+            entity.getStatus(),
+            bankTrackingId,
+            bankName
         );
     }
 }

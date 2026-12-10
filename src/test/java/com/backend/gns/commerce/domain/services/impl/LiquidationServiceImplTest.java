@@ -143,7 +143,7 @@ class LiquidationServiceImplTest {
     }
 
     @Test
-    void findAll_withBankOperator_filtersByOperatorBankAndSortsNewestFirst() {
+    void findAll_withBankOperator_filtersStrictlyByOperatorBankAndSortsNewestFirst() {
         UUID operatorId = UUID.randomUUID();
         UUID bankAId = UUID.randomUUID();
         UUID bankBId = UUID.randomUUID();
@@ -155,24 +155,27 @@ class LiquidationServiceImplTest {
         admin.setTrackingId(operatorId);
         admin.setBanque(bankA);
 
-        LocalDateTime t1 = LocalDateTime.now().minusHours(2);
-        LocalDateTime t2 = LocalDateTime.now().minusHours(1);
-        LocalDateTime t3 = LocalDateTime.now();
+        LocalDateTime t1 = LocalDateTime.now().minusHours(3);
+        LocalDateTime t2 = LocalDateTime.now().minusHours(2);
+        LocalDateTime t3 = LocalDateTime.now().minusHours(1);
+        LocalDateTime t4 = LocalDateTime.now();
 
         Liquidation liqOldA = Liquidation.builder().trackingId(UUID.randomUUID()).createdAt(t1).status(LiquidationStatut.EN_ATTENTE).amountToLiquidate(BigDecimal.TEN).build();
         Liquidation liqOtherB = Liquidation.builder().trackingId(UUID.randomUUID()).createdAt(t2).status(LiquidationStatut.EN_ATTENTE).amountToLiquidate(BigDecimal.TEN).build();
-        Liquidation liqNewNoBank = Liquidation.builder().trackingId(UUID.randomUUID()).createdAt(t3).status(LiquidationStatut.EN_ATTENTE).amountToLiquidate(BigDecimal.TEN).build();
+        Liquidation liqNoBank = Liquidation.builder().trackingId(UUID.randomUUID()).createdAt(t3).status(LiquidationStatut.EN_ATTENTE).amountToLiquidate(BigDecimal.TEN).build();
+        Liquidation liqNewA = Liquidation.builder().trackingId(UUID.randomUUID()).createdAt(t4).status(LiquidationStatut.EN_ATTENTE).amountToLiquidate(BigDecimal.TEN).build();
 
         when(userRepository.findByTrackingId(operatorId)).thenReturn(Optional.of(admin));
-        when(liquidationRepository.findAll()).thenReturn(List.of(liqOldA, liqOtherB, liqNewNoBank));
+        when(liquidationRepository.findAll()).thenReturn(List.of(liqOldA, liqOtherB, liqNoBank, liqNewA));
         when(liquidationMapper.toResponse(liqOldA)).thenReturn(new LiquidationResponse(liqOldA.getTrackingId(), UUID.randomUUID(), "B1", "M1", "A1", BigDecimal.TEN, t1, null, LiquidationStatut.EN_ATTENTE, bankAId, "Banque A"));
         when(liquidationMapper.toResponse(liqOtherB)).thenReturn(new LiquidationResponse(liqOtherB.getTrackingId(), UUID.randomUUID(), "B2", "M2", "A2", BigDecimal.TEN, t2, null, LiquidationStatut.EN_ATTENTE, bankBId, "Banque B"));
-        when(liquidationMapper.toResponse(liqNewNoBank)).thenReturn(new LiquidationResponse(liqNewNoBank.getTrackingId(), UUID.randomUUID(), "B3", "M3", "A3", BigDecimal.TEN, t3, null, LiquidationStatut.EN_ATTENTE, null, null));
+        when(liquidationMapper.toResponse(liqNoBank)).thenReturn(new LiquidationResponse(liqNoBank.getTrackingId(), UUID.randomUUID(), "B3", "M3", "A3", BigDecimal.TEN, t3, null, LiquidationStatut.EN_ATTENTE, null, null));
+        when(liquidationMapper.toResponse(liqNewA)).thenReturn(new LiquidationResponse(liqNewA.getTrackingId(), UUID.randomUUID(), "B4", "M4", "A4", BigDecimal.TEN, t4, null, LiquidationStatut.EN_ATTENTE, bankAId, "Banque A"));
 
         List<LiquidationResponse> result = liquidationService.findAll(operatorId);
 
         assertEquals(2, result.size());
-        assertEquals(liqNewNoBank.getTrackingId(), result.get(0).trackingId());
+        assertEquals(liqNewA.getTrackingId(), result.get(0).trackingId());
         assertEquals(liqOldA.getTrackingId(), result.get(1).trackingId());
     }
 }

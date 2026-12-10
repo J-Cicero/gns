@@ -13,7 +13,9 @@ public interface StudentLiquidationService {
     Optional<StudentLiquidationResponse> findByTrackingId(UUID trackingId);
     List<StudentLiquidationResponse> findByStudentId(UUID studentId);
     List<StudentLiquidationResponse> findAll();
+    List<StudentLiquidationResponse> findAll(UUID bankOperatorTrackingId);
     List<StudentLiquidationResponse> findPending();
+    List<StudentLiquidationResponse> findPending(UUID bankOperatorTrackingId);
     List<StudentLiquidationResponse> findByScolariteYear(UUID scolariteYearTrackingId);
     BigDecimal getPendingTotal();
     StudentLiquidationResponse validerLiquidation(UUID trackingId, String referenceVirement);

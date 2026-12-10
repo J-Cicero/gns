@@ -23,13 +23,15 @@ public class StudentLiquidationController {
     }
 
     @GetMapping("/all")
-    public ResponseEntity<List<StudentLiquidationResponse>> findAll() {
-        return ResponseEntity.ok(studentLiquidationService.findAll());
+    public ResponseEntity<List<StudentLiquidationResponse>> findAll(
+            @RequestParam(required = false) UUID bankOperatorTrackingId) {
+        return ResponseEntity.ok(studentLiquidationService.findAll(bankOperatorTrackingId));
     }
 
     @GetMapping("/pending")
-    public ResponseEntity<List<StudentLiquidationResponse>> findPending() {
-        return ResponseEntity.ok(studentLiquidationService.findPending());
+    public ResponseEntity<List<StudentLiquidationResponse>> findPending(
+            @RequestParam(required = false) UUID bankOperatorTrackingId) {
+        return ResponseEntity.ok(studentLiquidationService.findPending(bankOperatorTrackingId));
     }
 
     @GetMapping("/{trackingId}")

@@ -38,10 +38,10 @@ public class ParametresDataInitializer implements CommandLineRunner {
 
         initParam(
                 TypeParametreGns.TAUX_COMMISSION_PAIEMENT,
-                "0.02",
-                new BigDecimal("0.02"),
+                "0.01",
+                new BigDecimal("0.01"),
                 null,
-                "Taux de commission prélevé sur chaque transaction StudCash (ex: 0.02 pour 2%)."
+                "Taux de commission prélevé sur chaque transaction StudCash (ex: 0.01 pour 1%)."
         );
 
         initParam(

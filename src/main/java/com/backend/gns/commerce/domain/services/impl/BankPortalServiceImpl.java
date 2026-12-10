@@ -9,11 +9,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.Comparator;
+import java.util.Set;
 import java.util.UUID;
 
+import com.backend.gns.commerce.domain.enums.TransactionStatut;
+import com.backend.gns.commerce.domain.models.Transaction;
 import com.backend.gns.user.infrastructure.repositories.UserRepository;
 import com.backend.gns.user.domain.models.AdminBanque;
 import com.backend.gns.core.parametrage.domain.models.Banque;
+import com.backend.gns.core.parametrage.domain.models.CompteBancaire;
 import com.backend.gns.user.application.dtos.responses.BanqueInfoResponse;
 import com.backend.gns.core.exception.ResourceNotFoundException;
 import com.backend.gns.core.parametrage.infrastructure.repositories.CompteBancaireRepository;
@@ -25,6 +30,7 @@ import com.backend.gns.commerce.infrastructure.repositories.BoutiqueRepository;
 import com.backend.gns.commerce.infrastructure.repositories.MerchantRepository;
 import com.backend.gns.student.infrastructure.repositories.StudentRepository;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
@@ -39,6 +45,24 @@ public class BankPortalServiceImpl implements BankPortalService {
     private final MerchantRepository merchantRepository;
     private final com.backend.gns.student.domain.services.ScolariteYearService scolariteYearService;
 
+    private Banque resolveBankOrThrow(UUID bankOperatorTrackingId) {
+        var user = userRepository.findByTrackingId(bankOperatorTrackingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bank Operator not found"));
+        if (!(user instanceof AdminBanque admin) || admin.getBanque() == null) {
+            throw new ResourceNotFoundException("Bank not associated with operator");
+        }
+        return admin.getBanque();
+    }
+
+    private Set<UUID> getOwnerIdsForBank(ProprietaireType ownerType, UUID bankTrackingId) {
+        return compteBancaireRepository.findAllByOwnerTypeAndBank_TrackingId(ownerType, bankTrackingId).stream()
+                .map(CompteBancaire::getProprietaire)
+                .filter(Objects::nonNull)
+                .map(com.backend.gns.user.domain.models.User::getTrackingId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
     @Override
     @Transactional(readOnly = true)
     public BankFinancialSummaryResponse getFinancialSummary(UUID bankOperatorTrackingId) {
@@ -49,6 +73,11 @@ public class BankPortalServiceImpl implements BankPortalService {
     @Transactional(readOnly = true)
     public BankFinancialSummaryResponse getFinancialSummary(UUID bankOperatorTrackingId, UUID scolariteYearTrackingId) {
         log.info("Fetching financial summary for bank operator {} and scolariteYear {}", bankOperatorTrackingId, scolariteYearTrackingId);
+
+        Banque banque = resolveBankOrThrow(bankOperatorTrackingId);
+        UUID bankTrackingId = banque.getTrackingId();
+        Set<UUID> bankStudentIds = getOwnerIdsForBank(ProprietaireType.STUDENT, bankTrackingId);
+        Set<UUID> bankMerchantIds = getOwnerIdsForBank(ProprietaireType.MERCHANT, bankTrackingId);
 
         java.time.LocalDateTime start;
         java.time.LocalDateTime end;
@@ -75,21 +104,41 @@ public class BankPortalServiceImpl implements BankPortalService {
             }
         }
 
-        BigDecimal netCommercants = transactionRepository.sumNetCommercantsBetween(start, end);
-        BigDecimal bankCommissions = transactionRepository.sumBankCommissionsBetween(start, end);
-        BigDecimal gnsCommissions = transactionRepository.sumGnsCommissionsBetween(start, end);
-        BigDecimal totalDepenses = transactionRepository.sumTotalDepensesBetween(start, end);
+        List<Transaction> yearValidTxs = transactionRepository.findByCreatedAtBetween(start, end).stream()
+                .filter(t -> t.getStatus() == TransactionStatut.VALIDE)
+                .toList();
+
+        List<Transaction> bankStudentTxs = yearValidTxs.stream()
+                .filter(t -> t.getSender() != null && bankStudentIds.contains(t.getSender().getTrackingId()))
+                .toList();
+
+        // Total débité aux étudiants de cette banque (achat + frais de service 1%)
+        BigDecimal totalDepenses = bankStudentTxs.stream()
+                .map(t -> t.getAmountDebited() != null ? t.getAmountDebited() : (t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal bankCommissions = bankStudentTxs.stream()
+                .map(t -> t.getBankCommission() != null ? t.getBankCommission() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal gnsCommissions = bankStudentTxs.stream()
+                .map(t -> t.getGnsCommission() != null ? t.getGnsCommission() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+        BigDecimal netCommercants = yearValidTxs.stream()
+                .filter(t -> !Boolean.TRUE.equals(t.getRetrievedByBoutique()))
+                .filter(t -> t.getReceiver() != null && t.getReceiver().getMerchant() != null
+                        && bankMerchantIds.contains(t.getReceiver().getMerchant().getTrackingId()))
+                .map(t -> t.getAmountCredited() != null ? t.getAmountCredited() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+
         BigDecimal totalScolarite = BigDecimal.ZERO;
 
-        // Calculate monthly profits for the target period
-        java.util.List<com.backend.gns.commerce.domain.models.Transaction> yearTxs = transactionRepository.findByCreatedAtBetween(start, end);
-        
         java.util.List<BigDecimal> monthlyProfits = new java.util.ArrayList<>();
         for (int i = 1; i <= 12; i++) {
             final int month = i;
-            BigDecimal monthProfit = yearTxs.stream()
-                .filter(t -> t.getStatus() == com.backend.gns.commerce.domain.enums.TransactionStatut.VALIDE)
-                .filter(t -> t.getCreatedAt().getMonthValue() == month)
+            BigDecimal monthProfit = bankStudentTxs.stream()
+                .filter(t -> t.getCreatedAt() != null && t.getCreatedAt().getMonthValue() == month)
                 .map(t -> t.getBankCommission() != null ? t.getBankCommission() : BigDecimal.ZERO)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
             monthlyProfits.add(monthProfit);
@@ -109,14 +158,7 @@ public class BankPortalServiceImpl implements BankPortalService {
     @Transactional(readOnly = true)
     public BanqueInfoResponse getBanqueInfo(UUID bankOperatorTrackingId) {
         log.info("Fetching bank info for operator {}", bankOperatorTrackingId);
-        
-        AdminBanque admin = (AdminBanque) userRepository.findByTrackingId(bankOperatorTrackingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bank Operator not found"));
-                
-        Banque banque = admin.getBanque();
-        if (banque == null) {
-            throw new ResourceNotFoundException("Bank not associated with operator");
-        }
+        Banque banque = resolveBankOrThrow(bankOperatorTrackingId);
         
         String compteCentralGns = compteBancaireRepository.findByOwnerTypeAndBank(ProprietaireType.GNS, banque)
                 .map(compte -> compte.getAccountNumber())
@@ -126,7 +168,6 @@ public class BankPortalServiceImpl implements BankPortalService {
                 .trackingId(banque.getTrackingId())
                 .code(banque.getCode())
                 .nom(banque.getName())
-                // .logoUrl(banque.getLogoUrl()) // assuming no logo yet
                 .compteCentralGns(compteCentralGns)
                 .build();
     }
@@ -135,108 +176,111 @@ public class BankPortalServiceImpl implements BankPortalService {
     @Transactional(readOnly = true)
     public List<StudentLiquidationInfoResponse> getStudents(UUID bankOperatorTrackingId) {
         log.info("Fetching students for bank operator {}", bankOperatorTrackingId);
-        AdminBanque admin = (AdminBanque) userRepository.findByTrackingId(bankOperatorTrackingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bank Operator not found"));
-        Banque banque = admin.getBanque();
-        if (banque == null) {
-            throw new ResourceNotFoundException("Bank not associated with operator");
-        }
+        Banque banque = resolveBankOrThrow(bankOperatorTrackingId);
+        Set<UUID> bankStudentIds = getOwnerIdsForBank(ProprietaireType.STUDENT, banque.getTrackingId());
 
-        return studentRepository.findAll().stream().map(s -> {
-            String numeroCompte = compteBancaireRepository.findByProprietaireTrackingId(s.getTrackingId())
-                    .map(cb -> cb.getAccountNumber())
-                    .orElse("Non renseigné");
+        return studentRepository.findAll().stream()
+            .filter(s -> bankStudentIds.contains(s.getTrackingId()))
+            .map(s -> {
+                String numeroCompte = compteBancaireRepository.findByProprietaireTrackingId(s.getTrackingId())
+                        .map(cb -> cb.getAccountNumber())
+                        .orElse("Non renseigné");
 
-            return StudentLiquidationInfoResponse.builder()
-                .studentTrackingId(s.getTrackingId())
-                .nom(s.getLastName())
-                .prenom(s.getFirstName())
-                .numEtudiant(s.getStudenNumber())
-                .bourseTotale(BigDecimal.ZERO)
-                .depensesStudCash(BigDecimal.ZERO) // compute this if available
-                .resteAPayer(s.getWallet() != null ? s.getWallet().getBalance() : BigDecimal.ZERO)
-                .virementEffectue(false)
-                .typeBourse("AUCUNE")
-                .urlSoucheTamponnee(null)
-                .inscritAnnuel(true)
-                .inscritDefinitif(true)
-                .walletTrackingId(s.getWallet() != null ? s.getWallet().getTrackingId() : null)
-                .walletStatus(s.getWallet() != null && s.getWallet().getStatus() != null ? s.getWallet().getStatus().name() : "ACTIF")
-                .numeroCompte(numeroCompte)
-                .build();
-        }).collect(Collectors.toList());
+                BigDecimal depensesStudCash = transactionRepository.findBySenderTrackingId(s.getTrackingId()).stream()
+                        .filter(t -> t.getStatus() == TransactionStatut.VALIDE)
+                        .map(t -> t.getAmountDebited() != null ? t.getAmountDebited() : (t.getAmount() != null ? t.getAmount() : BigDecimal.ZERO))
+                        .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+                return StudentLiquidationInfoResponse.builder()
+                    .studentTrackingId(s.getTrackingId())
+                    .nom(s.getLastName())
+                    .prenom(s.getFirstName())
+                    .numEtudiant(s.getStudenNumber())
+                    .bourseTotale(BigDecimal.ZERO)
+                    .depensesStudCash(depensesStudCash)
+                    .resteAPayer(s.getWallet() != null ? s.getWallet().getBalance() : BigDecimal.ZERO)
+                    .virementEffectue(false)
+                    .typeBourse("AUCUNE")
+                    .urlSoucheTamponnee(null)
+                    .inscritAnnuel(true)
+                    .inscritDefinitif(true)
+                    .walletTrackingId(s.getWallet() != null ? s.getWallet().getTrackingId() : null)
+                    .walletStatus(s.getWallet() != null && s.getWallet().getStatus() != null ? s.getWallet().getStatus().name() : "ACTIF")
+                    .numeroCompte(numeroCompte)
+                    .build();
+            }).collect(Collectors.toList());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<BoutiqueLiquidationInfoResponse> getBoutiques(UUID bankOperatorTrackingId) {
         log.info("Fetching boutiques for bank operator {}", bankOperatorTrackingId);
-        AdminBanque admin = (AdminBanque) userRepository.findByTrackingId(bankOperatorTrackingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bank Operator not found"));
-        Banque banque = admin.getBanque();
-        if (banque == null) {
-            throw new ResourceNotFoundException("Bank not associated with operator");
-        }
+        Banque banque = resolveBankOrThrow(bankOperatorTrackingId);
+        Set<UUID> bankMerchantIds = getOwnerIdsForBank(ProprietaireType.MERCHANT, banque.getTrackingId());
 
-        return boutiqueRepository.findAll().stream().map(b -> {
-            String proprietaireNom = b.getMerchant() != null ?
-                b.getMerchant().getFirstName() + " " + b.getMerchant().getLastName() : "Inconnu";
-            
-            String numeroCompte = b.getMerchant() != null ? compteBancaireRepository.findByProprietaireTrackingId(b.getMerchant().getTrackingId())
-                    .map(cb -> cb.getAccountNumber())
-                    .orElse("Non renseigné") : "Non renseigné";
+        return boutiqueRepository.findAll().stream()
+            .filter(b -> b.getMerchant() != null && bankMerchantIds.contains(b.getMerchant().getTrackingId()))
+            .map(b -> {
+                String proprietaireNom = b.getMerchant().getFirstName() + " " + b.getMerchant().getLastName();
+                String numeroCompte = compteBancaireRepository.findByProprietaireTrackingId(b.getMerchant().getTrackingId())
+                        .map(cb -> cb.getAccountNumber())
+                        .orElse("Non renseigné");
 
-            return BoutiqueLiquidationInfoResponse.builder()
-                .boutiqueTrackingId(b.getTrackingId())
-                .nomBoutique(b.getName())
-                .categorieShop("INCONNU")
-                .numeroCompte(numeroCompte)
-                .soldeWallet(b.getWallet() != null ? b.getWallet().getBalance() : BigDecimal.ZERO)
-                .proprietaireNom(proprietaireNom)
-                .merchantTrackingId(b.getMerchant() != null ? b.getMerchant().getTrackingId() : null)
-                .walletTrackingId(b.getWallet() != null ? b.getWallet().getTrackingId() : null)
-                .walletStatus(b.getWallet() != null && b.getWallet().getStatus() != null ? b.getWallet().getStatus().name() : "ACTIF")
-                .build();
-        }).collect(Collectors.toList());
+                return BoutiqueLiquidationInfoResponse.builder()
+                    .boutiqueTrackingId(b.getTrackingId())
+                    .nomBoutique(b.getName())
+                    .categorieShop("INCONNU")
+                    .numeroCompte(numeroCompte)
+                    .soldeWallet(b.getWallet() != null ? b.getWallet().getBalance() : BigDecimal.ZERO)
+                    .proprietaireNom(proprietaireNom)
+                    .merchantTrackingId(b.getMerchant().getTrackingId())
+                    .walletTrackingId(b.getWallet() != null ? b.getWallet().getTrackingId() : null)
+                    .walletStatus(b.getWallet() != null && b.getWallet().getStatus() != null ? b.getWallet().getStatus().name() : "ACTIF")
+                    .build();
+            }).collect(Collectors.toList());
     }
+
     @Override
     @Transactional(readOnly = true)
     public List<MerchantKycInfoResponse> getMerchants(UUID bankOperatorTrackingId) {
         log.info("Fetching merchants (KYC) for bank operator {}", bankOperatorTrackingId);
+        Banque banque = resolveBankOrThrow(bankOperatorTrackingId);
+        Set<UUID> bankMerchantIds = getOwnerIdsForBank(ProprietaireType.MERCHANT, banque.getTrackingId());
 
-        return merchantRepository.findAll().stream().map(m -> {
-            String numeroCompte = compteBancaireRepository.findByProprietaireTrackingId(m.getTrackingId())
-                    .map(cb -> cb.getAccountNumber())
-                    .orElse("Non renseigné");
+        return merchantRepository.findAll().stream()
+            .filter(m -> bankMerchantIds.contains(m.getTrackingId()))
+            .map(m -> {
+                String numeroCompte = compteBancaireRepository.findByProprietaireTrackingId(m.getTrackingId())
+                        .map(cb -> cb.getAccountNumber())
+                        .orElse("Non renseigné");
 
-            List<com.backend.gns.commerce.domain.models.Boutique> boutiques =
-                boutiqueRepository.findByMerchant(m);
+                List<com.backend.gns.commerce.domain.models.Boutique> boutiques =
+                    boutiqueRepository.findByMerchant(m);
 
-            // Prendre le wallet de la première boutique comme wallet représentatif
-            java.util.Optional<com.backend.gns.commerce.domain.models.Boutique> boutiqueAvecWallet =
-                boutiques.stream()
-                    .filter(b -> b.getWallet() != null)
-                    .findFirst();
+                java.util.Optional<com.backend.gns.commerce.domain.models.Boutique> boutiqueAvecWallet =
+                    boutiques.stream()
+                        .filter(b -> b.getWallet() != null)
+                        .findFirst();
 
-            List<String> nomsBoutiques = boutiques.stream()
-                .map(com.backend.gns.commerce.domain.models.Boutique::getName)
-                .collect(Collectors.toList());
+                List<String> nomsBoutiques = boutiques.stream()
+                    .map(com.backend.gns.commerce.domain.models.Boutique::getName)
+                    .collect(Collectors.toList());
 
-            return MerchantKycInfoResponse.builder()
-                .merchantTrackingId(m.getTrackingId())
-                .nom(m.getLastName())
-                .prenom(m.getFirstName())
-                .email(m.getEmail())
-                .phoneNumber(m.getPhoneNumber())
-                .kycStatus(m.getKycStatus() != null ? m.getKycStatus().name() : "EN_ATTENTE")
-                .numeroCompte(numeroCompte)
-                .walletTrackingId(boutiqueAvecWallet.map(b -> b.getWallet().getTrackingId()).orElse(null))
-                .walletStatus(boutiqueAvecWallet.map(b -> b.getWallet().getStatus() != null ? b.getWallet().getStatus().name() : "ACTIF").orElse("ACTIF"))
-                .soldeWallet(boutiqueAvecWallet.map(b -> b.getWallet().getBalance()).orElse(BigDecimal.ZERO))
-                .nomsBoutiques(nomsBoutiques)
-                .nombreBoutiques(boutiques.size())
-                .build();
-        }).collect(Collectors.toList());
+                return MerchantKycInfoResponse.builder()
+                    .merchantTrackingId(m.getTrackingId())
+                    .nom(m.getLastName())
+                    .prenom(m.getFirstName())
+                    .email(m.getEmail())
+                    .phoneNumber(m.getPhoneNumber())
+                    .kycStatus(m.getKycStatus() != null ? m.getKycStatus().name() : "EN_ATTENTE")
+                    .numeroCompte(numeroCompte)
+                    .walletTrackingId(boutiqueAvecWallet.map(b -> b.getWallet().getTrackingId()).orElse(null))
+                    .walletStatus(boutiqueAvecWallet.map(b -> b.getWallet().getStatus() != null ? b.getWallet().getStatus().name() : "ACTIF").orElse("ACTIF"))
+                    .soldeWallet(boutiqueAvecWallet.map(b -> b.getWallet().getBalance()).orElse(BigDecimal.ZERO))
+                    .nomsBoutiques(nomsBoutiques)
+                    .nombreBoutiques(boutiques.size())
+                    .build();
+            }).collect(Collectors.toList());
     }
 
     @Override

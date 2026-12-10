@@ -258,7 +258,7 @@ public class LiquidationServiceImpl implements LiquidationService {
         return liquidationRepository.findAll().stream()
                 .sorted(Comparator.comparing(Liquidation::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(liquidationMapper::toResponse)
-                .filter(resp -> bankFilter == null || resp.bankTrackingId() == null || bankFilter.equals(resp.bankTrackingId()))
+                .filter(resp -> bankFilter == null || bankFilter.equals(resp.bankTrackingId()))
                 .toList();
     }
 

@@ -20,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,8 @@ import java.util.UUID;
 import com.backend.gns.core.notification.domain.services.NotificationService;
 import com.backend.gns.core.parametrage.domain.enums.TypeParametreGns;
 import com.backend.gns.core.parametrage.domain.services.ParametreGnsService;
+import com.backend.gns.user.domain.models.AdminBanque;
+import com.backend.gns.user.infrastructure.repositories.UserRepository;
 
 @Service
 @RequiredArgsConstructor
@@ -39,6 +42,7 @@ public class StudentLiquidationServiceImpl implements StudentLiquidationService 
     private final StudentLiquidationMapper mapper;
     private final NotificationService notificationService;
     private final ParametreGnsService parametreGnsService;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional
@@ -140,18 +144,46 @@ public class StudentLiquidationServiceImpl implements StudentLiquidationService 
         return List.of();
     }
 
+    private UUID resolveOperatorBankId(UUID bankOperatorTrackingId) {
+        if (bankOperatorTrackingId == null) {
+            return null;
+        }
+        return userRepository.findByTrackingId(bankOperatorTrackingId)
+                .filter(AdminBanque.class::isInstance)
+                .map(AdminBanque.class::cast)
+                .filter(admin -> admin.getBanque() != null)
+                .map(admin -> admin.getBanque().getTrackingId())
+                .orElse(null);
+    }
+
     @Override
     public List<StudentLiquidationResponse> findAll() {
+        return findAll(null);
+    }
+
+    @Override
+    public List<StudentLiquidationResponse> findAll(UUID bankOperatorTrackingId) {
+        UUID bankFilter = resolveOperatorBankId(bankOperatorTrackingId);
         return studentLiquidationRepository.findAll().stream()
+                .sorted(Comparator.comparing(StudentLiquidation::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(mapper::toResponse)
+                .filter(resp -> bankFilter == null || bankFilter.equals(resp.bankTrackingId()))
                 .toList();
     }
 
     @Override
     public List<StudentLiquidationResponse> findPending() {
+        return findPending(null);
+    }
+
+    @Override
+    public List<StudentLiquidationResponse> findPending(UUID bankOperatorTrackingId) {
+        UUID bankFilter = resolveOperatorBankId(bankOperatorTrackingId);
         return studentLiquidationRepository.findAll().stream()
                 .filter(l -> l.getStatus() == LiquidationStatut.EN_ATTENTE)
+                .sorted(Comparator.comparing(StudentLiquidation::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .map(mapper::toResponse)
+                .filter(resp -> bankFilter == null || bankFilter.equals(resp.bankTrackingId()))
                 .toList();
     }
 
