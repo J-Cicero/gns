@@ -57,4 +57,11 @@ public class BankPortalController {
             @RequestParam UUID bankOperatorTrackingId) {
         return ResponseEntity.ok(bankPortalService.getMerchants(bankOperatorTrackingId));
     }
+
+    @GetMapping("/transactions")
+    public ResponseEntity<List<com.backend.gns.commerce.application.dtos.responses.TransactionResponse>> getTransactions(
+            @RequestParam UUID bankOperatorTrackingId,
+            @RequestParam(required = false) UUID scolariteYearTrackingId) {
+        return ResponseEntity.ok(bankPortalService.getTransactions(bankOperatorTrackingId, scolariteYearTrackingId));
+    }
 }

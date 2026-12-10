@@ -18,4 +18,10 @@ public class StudentDepenseResponse {
     private LocalDateTime date;
     private BigDecimal montant;
     private String boutiqueNom;
+    private BigDecimal montantAchat;
+    private BigDecimal fraisService;
+    private BigDecimal commissionBanque;
+    private BigDecimal commissionGns;
+    private BigDecimal montantDebite;
+    private String statut;
 }

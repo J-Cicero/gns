@@ -18,5 +18,9 @@ public class BankFinancialSummaryResponse {
     private BigDecimal totalCommissionsAchats;
     private BigDecimal totalNetCommercants;
     private BigDecimal totalCommissionsBanque;
+    private BigDecimal totalSubventionsVersees;
+    private Long nombreTransactions;
+    private Long nombreEtudiants;
+    private Long nombreMarchands;
     private List<BigDecimal> monthlyProfits;
 }

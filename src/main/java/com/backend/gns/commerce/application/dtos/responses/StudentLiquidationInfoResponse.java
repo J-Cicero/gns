@@ -28,4 +28,11 @@ public class StudentLiquidationInfoResponse {
     private UUID walletTrackingId;
     private String walletStatus;
     private String numeroCompte;
+    private String email;
+    private String phoneNumber;
+    private String universiteNom;
+    private String kycStatus;
+    private String statutInscription;
+    private BigDecimal budgetAlloue;
+    private Long nombreTransactions;
 }
