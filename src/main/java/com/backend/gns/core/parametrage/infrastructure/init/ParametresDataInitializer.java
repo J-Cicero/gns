@@ -22,18 +22,18 @@ public class ParametresDataInitializer implements CommandLineRunner {
     public void run(String... args) {
         initParam(
                 TypeParametreGns.MONTANT_BOURSE_BASE,
-                "25000",
+                "36000",
                 new BigDecimal("36000"),
                 36000,
-                "Montant de base prévisionnel d'une bourse étudiante pour l'exercice (en FCFA). Le montant réel est versé individuellement sur le wallet selon l'éligibilité annuelle de chaque étudiant."
+                "Montant de base prévisionnel d'une tranche de bourse étudiante (en FCFA)."
         );
 
         initParam(
                 TypeParametreGns.MONTANT_BOURSE_MAJORATION,
-                "15000",
+                "54000",
                 new BigDecimal("54000"),
                 54000,
-                "Majoration ou bonus prévisionnel applicable aux bourses d'excellence ou sociales (en FCFA)."
+                "Plafond maximal autorisé sur le wallet d'un étudiant (en FCFA). Le solde du portefeuille étudiant ne peut jamais dépasser ce montant."
         );
 
         initParam(
@@ -62,10 +62,10 @@ public class ParametresDataInitializer implements CommandLineRunner {
 
         initParam(
                 TypeParametreGns.MAJORATION_MONTANT_BOUTIQUE,
-                "50000",
-                new BigDecimal("50000"),
-                50000,
-                "Plafond journalier de dépenses autorisées par étudiant auprès d'une boutique (en FCFA)."
+                "100000",
+                new BigDecimal("100000"),
+                100000,
+                "Plafond maximal autorisé sur le wallet d'une boutique (en FCFA). Aucun versement ou recharge ne peut faire dépasser ce montant."
         );
     }
 

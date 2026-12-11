@@ -10,6 +10,9 @@ import com.backend.gns.commerce.infrastructure.repositories.MerchantRepository;
 import com.backend.gns.core.parametrage.application.dtos.responses.DocumentResponse;
 import com.backend.gns.core.parametrage.domain.enums.StatutDocument;
 import com.backend.gns.core.parametrage.domain.enums.TypeDocument;
+import com.backend.gns.core.parametrage.domain.enums.TypeParametreGns;
+import com.backend.gns.core.parametrage.domain.models.ParametreGns;
+import com.backend.gns.core.parametrage.infrastructure.repositories.ParametreGnsRepository;
 import com.backend.gns.core.parametrage.domain.services.impl.CloudinaryStorageService;
 import com.backend.gns.commerce.infrastructure.repositories.BoutiqueRepository;
 import com.backend.gns.core.parametrage.domain.enums.KycStatus;
@@ -38,6 +41,7 @@ public class DocumentMerchantServiceImpl implements DocumentMerchantService {
     private final BoutiqueRepository boutiqueRepository;
     private final CloudinaryStorageService cloudinaryService;
     private final com.backend.gns.core.parametrage.infrastructure.repositories.CompteBancaireRepository compteBancaireRepository;
+    private final ParametreGnsRepository parametreGnsRepository;
 
     @Override
     @Transactional
@@ -148,9 +152,18 @@ public class DocumentMerchantServiceImpl implements DocumentMerchantService {
                 boutique.setKycStatus(KycStatus.VALIDE);
                 if (boutique.getWallet() != null) {
                     boutique.getWallet().setStatus(com.backend.gns.wallet.domain.enums.WalletStatus.ACTIF);
-                    // Reset quota to limitAmount if current balance is 0
+                    // Reset quota to configured boutique ceiling if current balance is 0
                     if (boutique.getWallet().getBalance().compareTo(java.math.BigDecimal.ZERO) == 0) {
-                        boutique.getWallet().setBalance(boutique.getWallet().getLimitAmount());
+                        java.math.BigDecimal defaultQuota = parametreGnsRepository
+                                .findByNomParametre(TypeParametreGns.MAJORATION_MONTANT_BOUTIQUE)
+                                .map(ParametreGns::getValeurAsBigDecimal)
+                                .filter(v -> v.compareTo(java.math.BigDecimal.ZERO) > 0)
+                                .orElse(new java.math.BigDecimal("100000"));
+                        java.math.BigDecimal initialQuota = boutique.getWallet().getLimitAmount() != null
+                                ? boutique.getWallet().getLimitAmount()
+                                : defaultQuota;
+                        boutique.getWallet().setLimitAmount(initialQuota);
+                        boutique.getWallet().setBalance(initialQuota);
                     }
                 }
                 boutiqueRepository.save(boutique);

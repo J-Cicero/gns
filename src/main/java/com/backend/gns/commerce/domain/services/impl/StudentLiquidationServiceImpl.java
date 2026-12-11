@@ -84,6 +84,10 @@ public class StudentLiquidationServiceImpl implements StudentLiquidationService 
         List<Transaction> pendingTransactions = transactionRepository
                 .findBySenderTrackingIdAndStatusAndStudentLiquidationIsNull(request.studentTrackingId(), TransactionStatut.VALIDE);
 
+        if (pendingTransactions.isEmpty()) {
+            throw new IllegalStateException("Aucune dépense étudiante non prélevée à liquider.");
+        }
+
         // Cumul progressif des achats jusqu'à concurrence de la tranche
         List<Transaction> transactionsToLiquidate = new java.util.ArrayList<>();
         BigDecimal totalAchatsDeduits = BigDecimal.ZERO;
@@ -125,9 +129,9 @@ public class StudentLiquidationServiceImpl implements StudentLiquidationService 
 
         notificationService.createNotification(
             "Nouvelle Liquidation Tranche Étudiant",
-            "Tranche de " + trancheAmount + " FCFA pour " + student.getFirstName() + " " + student.getLastName() + 
-            " (Dépenses prélevées : " + totalAchatsDeduits + " FCFA, Reliquat à verser : " + reliquat + " FCFA).",
-            "ADMIN_BANQUE",
+            "Prélèvement généré par la banque pour " + student.getFirstName() + " " + student.getLastName() +
+            " sur tranche de " + trancheAmount + " FCFA (Dépenses prélevées : " + totalAchatsDeduits + " FCFA, Reliquat : " + reliquat + " FCFA).",
+            "ADMIN_GNS",
             "LIQUIDATION_STUDENT"
         );
 

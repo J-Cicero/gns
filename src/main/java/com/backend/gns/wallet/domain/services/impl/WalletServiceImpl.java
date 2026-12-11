@@ -1,5 +1,8 @@
 package com.backend.gns.wallet.domain.services.impl;
 
+import com.backend.gns.core.parametrage.domain.enums.TypeParametreGns;
+import com.backend.gns.core.parametrage.domain.models.ParametreGns;
+import com.backend.gns.core.parametrage.infrastructure.repositories.ParametreGnsRepository;
 import com.backend.gns.wallet.application.dtos.requests.WalletRequest;
 import com.backend.gns.wallet.application.dtos.responses.WalletResponse;
 import com.backend.gns.wallet.application.mappers.WalletMapper;
@@ -31,6 +34,7 @@ public class WalletServiceImpl implements WalletService {
   private final WalletRepository walletRepository;
   private final WalletMapper walletMapper;
   private final VersementRepository versementRepository;
+  private final ParametreGnsRepository parametreGnsRepository;
   
   private static final int DEFAULT_PAGE_SIZE = 10;
 
@@ -61,6 +65,38 @@ public class WalletServiceImpl implements WalletService {
             });
   }
 
+  private BigDecimal resolveWalletCeiling(WalletType walletType) {
+    TypeParametreGns paramType;
+    BigDecimal fallback;
+    if (walletType == WalletType.STUDENT) {
+      paramType = TypeParametreGns.MONTANT_BOURSE_MAJORATION;
+      fallback = new BigDecimal("54000");
+    } else if (walletType == WalletType.BOUTIQUE) {
+      paramType = TypeParametreGns.MAJORATION_MONTANT_BOUTIQUE;
+      fallback = new BigDecimal("100000");
+    } else {
+      return new BigDecimal("100000");
+    }
+
+    return parametreGnsRepository.findByNomParametre(paramType)
+        .map(param -> {
+          if (param.getValeurAsBigDecimal() != null && param.getValeurAsBigDecimal().compareTo(BigDecimal.ZERO) > 0) {
+            return param.getValeurAsBigDecimal();
+          }
+          if (param.getValeurParametre() != null && !param.getValeurParametre().isBlank()) {
+            try {
+              BigDecimal parsed = new BigDecimal(param.getValeurParametre().trim());
+              if (parsed.compareTo(BigDecimal.ZERO) > 0) {
+                return parsed;
+              }
+            } catch (NumberFormatException ignored) {
+            }
+          }
+          return fallback;
+        })
+        .orElse(fallback);
+  }
+
   private void updateWalletBalance(Wallet wallet, BigDecimal amount, boolean isCredit) {
     if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
       throw new IllegalArgumentException("Le montant doit être strictement positif.");
@@ -68,13 +104,13 @@ public class WalletServiceImpl implements WalletService {
     
     if (isCredit) {
       ensureWalletCanReceiveFunds(wallet);
-      if (wallet.getLimitAmount() == null || (wallet.getWalletType() == WalletType.STUDENT && wallet.getLimitAmount().compareTo(new BigDecimal("144000")) < 0)) {
-        wallet.setLimitAmount(wallet.getWalletType() == WalletType.STUDENT ? new BigDecimal("144000") : new BigDecimal("500000"));
+      BigDecimal maxCeiling = resolveWalletCeiling(wallet.getWalletType());
+      wallet.setLimitAmount(maxCeiling);
+      BigDecimal newBalance = wallet.getBalance().add(amount);
+      if (newBalance.compareTo(maxCeiling) > 0) {
+        throw new IllegalStateException("Crédit refusé : le nouveau solde (" + newBalance + " FCFA) dépasserait le plafond maximal autorisé du wallet (" + maxCeiling + " FCFA).");
       }
-      if (wallet.getBalance().add(amount).compareTo(wallet.getLimitAmount()) > 0) {
-        throw new IllegalStateException("Crédit refusé : le montant total (" + wallet.getBalance().add(amount) + " FCFA) dépasserait le plafond autorisé (" + wallet.getLimitAmount() + " FCFA).");
-      }
-      wallet.setBalance(wallet.getBalance().add(amount));
+      wallet.setBalance(newBalance);
       if (wallet.getStatus() == WalletStatus.INACTIF && wallet.getBalance().compareTo(BigDecimal.ZERO) > 0) {
           wallet.setStatus(WalletStatus.ACTIF);
       }

@@ -88,7 +88,10 @@ public class StudentServiceImpl implements StudentService {
     BigDecimal baseBourse = parametreGnsRepository.findByNomParametre(TypeParametreGns.MONTANT_BOURSE_BASE)
         .map(ParametreGns::getValeurAsBigDecimal)
         .orElse(BigDecimal.valueOf(36000.0));
-    BigDecimal limit = (baseBourse != null) ? baseBourse.multiply(BigDecimal.valueOf(4)) : BigDecimal.valueOf(144000.0);
+    BigDecimal limit = parametreGnsRepository.findByNomParametre(TypeParametreGns.MONTANT_BOURSE_MAJORATION)
+        .map(ParametreGns::getValeurAsBigDecimal)
+        .filter(v -> v.compareTo(BigDecimal.ZERO) > 0)
+        .orElse(BigDecimal.valueOf(54000.0));
     Wallet wallet = new Wallet();
     wallet.setTrackingId(UUID.randomUUID());
     wallet.setWalletType(WalletType.STUDENT);

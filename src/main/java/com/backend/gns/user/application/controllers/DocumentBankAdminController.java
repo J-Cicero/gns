@@ -23,7 +23,7 @@ public class DocumentBankAdminController {
 
     // Validation des documents Étudiants
     @PutMapping("/students/{documentTrackingId}/status")
-    @PreAuthorize("hasRole('ADMIN_BANQUE') or hasRole('ADMIN_GNS')")
+    @PreAuthorize("hasRole('ADMIN_BANQUE')")
     public ResponseEntity<DocumentEtudiantResponse> validateStudentDocument(
             @PathVariable UUID documentTrackingId,
             @Valid @RequestBody DocumentValidationRequest request) {
@@ -33,7 +33,7 @@ public class DocumentBankAdminController {
 
     // Validation des documents Marchands
     @PutMapping("/merchants/{documentTrackingId}/status")
-    @PreAuthorize("hasRole('ADMIN_BANQUE') or hasRole('ADMIN_GNS')")
+    @PreAuthorize("hasRole('ADMIN_BANQUE')")
     public ResponseEntity<DocumentResponse> validateMerchantDocument(
             @PathVariable UUID documentTrackingId,
             @Valid @RequestBody DocumentValidationRequest request) {

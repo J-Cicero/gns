@@ -5,6 +5,7 @@ import com.backend.gns.commerce.application.dtos.responses.StudentLiquidationRes
 import com.backend.gns.commerce.domain.services.StudentLiquidationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,6 +19,7 @@ public class StudentLiquidationController {
     private final StudentLiquidationService studentLiquidationService;
 
     @PostMapping
+    @PreAuthorize("hasRole('ADMIN_BANQUE')")
     public ResponseEntity<StudentLiquidationResponse> create(@RequestBody StudentLiquidationRequest request) {
         return ResponseEntity.ok(studentLiquidationService.create(request));
     }
@@ -47,6 +49,7 @@ public class StudentLiquidationController {
     }
 
     @PatchMapping("/{trackingId}/valider")
+    @PreAuthorize("hasRole('ADMIN_BANQUE')")
     public ResponseEntity<StudentLiquidationResponse> valider(
             @PathVariable UUID trackingId,
             @RequestParam String referenceVirement) {

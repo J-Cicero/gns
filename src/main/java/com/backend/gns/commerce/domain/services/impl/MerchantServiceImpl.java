@@ -8,6 +8,9 @@ import com.backend.gns.commerce.domain.services.MerchantService;
 import com.backend.gns.commerce.infrastructure.repositories.BoutiqueRepository;
 import com.backend.gns.commerce.infrastructure.repositories.MerchantRepository;
 import com.backend.gns.core.exception.ResourceNotFoundException;
+import com.backend.gns.core.parametrage.domain.enums.TypeParametreGns;
+import com.backend.gns.core.parametrage.domain.models.ParametreGns;
+import com.backend.gns.core.parametrage.infrastructure.repositories.ParametreGnsRepository;
 import com.backend.gns.core.parametrage.domain.services.impl.CloudinaryStorageService;
 import com.backend.gns.core.parametrage.infrastructure.repositories.BanqueRepository;
 import com.backend.gns.core.parametrage.infrastructure.repositories.CompteBancaireRepository;
@@ -39,6 +42,7 @@ public class MerchantServiceImpl implements MerchantService {
   private final BanqueRepository banqueRepository;
   private final CompteBancaireRepository compteBancaireRepository;
   private final com.backend.gns.commerce.infrastructure.repositories.DocumentMerchantRepository documentMerchantRepository;
+  private final ParametreGnsRepository parametreGnsRepository;
   private final CloudinaryStorageService storageService;
   private final PasswordEncoder passwordEncoder;
 
@@ -92,7 +96,12 @@ public class MerchantServiceImpl implements MerchantService {
         wallet.setWalletType(com.backend.gns.wallet.domain.enums.WalletType.BOUTIQUE);
         wallet.setStatus(com.backend.gns.wallet.domain.enums.WalletStatus.INACTIF);
         wallet.setBalance(java.math.BigDecimal.ZERO);
-        wallet.setLimitAmount(new java.math.BigDecimal("100000"));
+        java.math.BigDecimal boutiqueLimit = parametreGnsRepository
+            .findByNomParametre(TypeParametreGns.MAJORATION_MONTANT_BOUTIQUE)
+            .map(ParametreGns::getValeurAsBigDecimal)
+            .filter(v -> v.compareTo(java.math.BigDecimal.ZERO) > 0)
+            .orElse(new java.math.BigDecimal("100000"));
+        wallet.setLimitAmount(boutiqueLimit);
         wallet.setCreatedAt(java.time.LocalDateTime.now());
         boutique.setWallet(wallet);
 
